@@ -1,18 +1,36 @@
 window.OADashboard = {
   props: ["refreshKey"],
-  data() { return { d: null, err: "" }; },
+  data() { return { d: null, err: "", ledger: null, pollTimer: null }; },
   watch: { refreshKey() { this.load(); } },
-  async mounted() { await this.load(); },
+  async mounted() {
+    await this.load();
+    this.pollTimer = setInterval(() => this.load(), 4000);
+  },
+  unmounted() { if (this.pollTimer) clearInterval(this.pollTimer); },
   methods: {
     async load() {
       try { this.d = await OAApi.dashboard(); this.err = ""; }
       catch (e) { this.err = e.message; }
+      await this.loadLedger();
+    },
+    async loadLedger() {
+      // 吨账对账口轮询：裂账示红，不得把裂账当齐套假绿
+      try {
+        const res = await fetch("/api/audit/settle-ledger-check", {
+          headers: { Authorization: "Bearer " + OAApi.getToken() }
+        });
+        this.ledger = res.ok ? await res.json() : null;
+      } catch (e) { this.ledger = null; }
     }
   },
   template: `
   <div class="view-dashboard">
     <h2 class="section-title">化验交割总览</h2>
     <div class="msg err" v-if="err">{{ err }}</div>
+    <div class="msg err" v-if="ledger && !ledger.ok">
+      吨账对账裂账 {{ ledger.split_count }} 笔（主有边无 {{ ledger.main_without_edge.length }} · 边有主无 {{ ledger.edge_without_main.length }}），不得当齐套。
+    </div>
+    <div class="msg ok" v-else-if="ledger && ledger.ok">吨账对账齐套 · 无裂账（轮询中）</div>
     <div class="grid-cards" v-if="d">
       <div class="stat" v-for="(v,k) in statMap" :key="k"><div class="k">{{ k }}</div><div class="v">{{ v }}</div></div>
     </div>

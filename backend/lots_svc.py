@@ -83,6 +83,7 @@ def mark_assaying(lot_id: int, user=Depends(require_roles("assayer", "admin"))):
         conn.execute("UPDATE ore_lots SET status='assaying' WHERE id=?", (lot_id,))
         record_change(conn, "ore_lots", lot_id, "status", row["status"], "assaying", user["username"])
         audit(conn, user["username"], "lot.assaying", row["code"], "进入化验")
-        # BUGFIX-10 埋雷旁注：交割裂事务时矿批态可与吨册不同步
+        # 吨账裂事务埋雷案（oreassay-bugfix-10）：矿批改态已并入交割同窗事务（见 settle_svc），
+        # 账实联查走 /api/audit/settle-ledger-check，本服务不留裂账旁路。
         conn.commit()
         return get_lot(lot_id, user)

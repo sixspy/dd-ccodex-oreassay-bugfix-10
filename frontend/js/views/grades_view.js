@@ -1,6 +1,6 @@
 window.OAGrades = {
   props: ["refreshKey"],
-  data() { return { rows: [], err: "", loading: false, filter: "" }; },
+  data() { return { rows: [], err: "", loading: false, filter: "", pollTimer: null }; },
   computed: {
     filtered() {
       const q = this.filter.trim().toLowerCase();
@@ -9,7 +9,11 @@ window.OAGrades = {
     }
   },
   watch: { refreshKey() { this.load(); } },
-  async mounted() { await this.load(); },
+  async mounted() {
+    await this.load();
+    this.pollTimer = setInterval(() => { if (!this.loading) this.load(); }, 4000);
+  },
+  unmounted() { if (this.pollTimer) clearInterval(this.pollTimer); },
   methods: {
     async load() {
       this.loading = true;
@@ -43,7 +47,7 @@ window.OAGrades = {
         </tbody>
       </table>
       <p class="foot" v-if="!filtered.length">暂无记录。</p>
-      <p class="foot">共 {{ filtered.length }} 条 · 接口 /api/grades</p>
+      <p class="foot">共 {{ filtered.length }} 条 · 接口 /api/grades · 轮询中</p>
     </div>
     <section class="panel help">
       <h3>业务提示</h3>

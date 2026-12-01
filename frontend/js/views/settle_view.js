@@ -1,15 +1,28 @@
 window.OASettle = {
   props: ["refreshKey"],
-  data() { return { rows: [], err: "", loading: false, filter: "" }; },
+  data() { return { rows: [], err: "", loading: false, filter: "", pollTimer: null }; },
   computed: {
     filtered() {
       const q = this.filter.trim().toLowerCase();
       if (!q) return this.rows;
       return this.rows.filter((r) => JSON.stringify(r).toLowerCase().includes(q));
+    },
+    dupPostedLots() {
+      // 禁交割吨页双数：同一矿批不得有多笔 posted
+      const seen = {};
+      for (const r of this.rows) {
+        if (r.status !== "posted") continue;
+        seen[r.lot_code] = (seen[r.lot_code] || 0) + 1;
+      }
+      return Object.keys(seen).filter((k) => seen[k] > 1);
     }
   },
   watch: { refreshKey() { this.load(); } },
-  async mounted() { await this.load(); },
+  async mounted() {
+    await this.load();
+    this.pollTimer = setInterval(() => { if (!this.loading) this.load(); }, 4000);
+  },
+  unmounted() { if (this.pollTimer) clearInterval(this.pollTimer); },
   methods: {
     async load() {
       this.loading = true;
@@ -32,6 +45,9 @@ window.OASettle = {
       <input class="filter-input" v-model="filter" placeholder="筛选关键字…" />
     </div>
     <div class="msg err" v-if="err">{{ err }}</div>
+    <div class="msg err" v-if="dupPostedLots.length">
+      矿批 {{ dupPostedLots.join("、") }} 存在多笔 posted 交割吨（双数），须核查。
+    </div>
     <p class="hint" v-if="loading">加载中…</p>
     <div class="table-wrap" v-else>
       <table class="data-table">
@@ -43,12 +59,13 @@ window.OASettle = {
         </tbody>
       </table>
       <p class="foot" v-if="!filtered.length">暂无记录。</p>
-      <p class="foot">共 {{ filtered.length }} 条 · 接口 /api/settle</p>
+      <p class="foot">共 {{ filtered.length }} 条 · 接口 /api/settle · 轮询中</p>
     </div>
     <section class="panel help">
       <h3>业务提示</h3>
       <p>矿批取样后须先封样冻结，才能出具正式品位证并回写交割吨位。</p>
       <p>扣湿锁定后方可交割；交割回写后方可发运放行。</p>
+      <p>吨主表与边表同窗单事务提交；争用落败仅留争用占位，本页禁双数。</p>
     </section>
   </div>`
 };

@@ -50,23 +50,50 @@ def test_settle_requires_moisture_lock(client):
 
 def test_settle_post_after_lock(client):
     h = auth(client, "assayer", "assay123")
-    # 用矿批3/证2：与退样作废样1证互不串扰（pytest-randomly 同模块共享库）
-    lot_id, cert_id = 3, 2
-    mcode = f"MC-T-{int(time.time())}"
+    # 吨账裂事务埋雷案修复后禁双数：已立 posted 吨账的矿批（如矿批3）拒再交割，
+    # 故用全新矿批链验证正常过账（pytest-randomly 同模块共享库，码号带随机缀）
+    ts = f"{int(time.time() * 1000)}-{os.urandom(2).hex()}"
+    lot = client.post(
+        "/api/lots",
+        headers=h,
+        json={"code": f"LOT-P-{ts}", "mine_id": 1, "ore_kind": "铜精矿", "gross_tonnes": 1200},
+    ).json()
+    smp = client.post(
+        "/api/samples",
+        headers=h,
+        json={"code": f"SMP-P-{ts}", "lot_id": lot["id"], "weight_kg": 2.2},
+    ).json()
+    client.post(f"/api/samples/{smp['id']}/seal", headers=h)
+    asy = client.post(
+        "/api/assays",
+        headers=h,
+        json={"code": f"ASY-P-{ts}", "sample_id": smp["id"], "bench_id": 1},
+    ).json()
+    client.post(
+        f"/api/assays/{asy['id']}/complete",
+        headers=h,
+        json={"cu_pct": 22.0, "fe_pct": 16.5},
+    )
+    cert = client.post(
+        "/api/grades/official",
+        headers=h,
+        json={"code": f"GC-P-{ts}", "sample_id": smp["id"], "assay_run_id": asy["id"]},
+    ).json()
+    mcode = f"MC-T-{ts}"
     mc = client.post(
         "/api/moisture",
         headers=h,
-        json={"code": mcode, "lot_id": lot_id, "cut_pct": 7.5},
+        json={"code": mcode, "lot_id": lot["id"], "cut_pct": 7.5},
     ).json()
     client.post(f"/api/moisture/{mc['id']}/lock", headers=h)
-    scode = f"ST-OK-{int(time.time())}"
+    scode = f"ST-OK-{ts}"
     r = client.post(
         "/api/settle/post",
         headers=h,
         json={
             "code": scode,
-            "lot_id": lot_id,
-            "grade_cert_id": cert_id,
+            "lot_id": lot["id"],
+            "grade_cert_id": cert["id"],
             "moisture_cut_id": mc["id"],
         },
     )
